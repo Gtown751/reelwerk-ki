@@ -1,0 +1,977 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Reelwerk KI</title>
+<meta name="theme-color" content="#F4F2EC">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Reelwerk KI">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png" type="image/png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<script>if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});</script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet">
+<style>
+/* Reelwerk KI – Entwurf B „Drehbuch“: KI plant, du prüfst, dann wird gerendert */
+:root{color-scheme:light;--bg:#F4F2EC;--card:#FFFFFF;--ink:#17181A;--mute:#5C5E63;--line:#E2DED3;--line2:#B9B6AC;--chip:#ECE9E0;--acc:#FF6B1A;--err:#B3261E;--r1:8px;--r2:14px}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+button,input,select,textarea{font:inherit;color:inherit}
+h1,h2,h3{font-family:"Space Grotesk",system-ui,sans-serif;font-weight:500;margin:0;text-wrap:balance}
+.btn{min-height:44px;padding:0 16px;border-radius:var(--r1);border:1.5px solid var(--line2);background:transparent;cursor:pointer;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;white-space:nowrap;touch-action:manipulation;text-decoration:none}
+.btn:hover{border-color:var(--ink)}
+.btn:disabled{opacity:.4;cursor:default}
+.btn.dark{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.btn.acc{background:var(--acc);border-color:var(--acc);color:var(--ink)}
+.btn.small{min-height:36px;padding:0 12px;font-size:14px}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.mute{color:var(--mute)}
+.num{font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+.wrap{max-width:1280px;margin:0 auto;padding:20px max(16px,2vw) 48px;display:flex;flex-direction:column;gap:18px}
+header{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.brand{font-family:"Space Grotesk",sans-serif;font-weight:700;font-size:24px;letter-spacing:-.02em}
+.brand span{font-weight:500;color:var(--mute)}
+.hr{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+</style>
+<div class="wrap">
+<header>
+  <div class="brand">Reelwerk <span>/ KI-Drehbuch</span></div>
+  <div class="hr"><span id="clipsum" class="mute num" style="font-size:13px">Noch keine Clips</span><button id="openset" class="btn small" type="button">Einstellungen</button></div>
+</header>
+
+<style>
+.clips{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r2);padding:14px;display:flex;flex-direction:column;gap:12px}
+.clips.drag{border-color:var(--acc)}
+.ch{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.strip{display:flex;gap:10px;overflow-x:auto;padding-bottom:4px}
+.strip:empty{display:none}
+.th{flex:none;width:92px;display:flex;flex-direction:column;gap:4px;font-size:12px}
+.th .img{position:relative;aspect-ratio:9/16;border-radius:var(--r1);background:var(--chip) center/cover no-repeat;overflow:hidden}
+.th .img b{position:absolute;left:5px;top:5px;background:var(--ink);color:var(--bg);font-size:11px;border-radius:999px;padding:1px 7px}
+.th .x{position:absolute;right:3px;top:3px;width:28px;height:28px;border-radius:50%;border:0;background:rgba(23,24,26,.75);color:#fff;cursor:pointer;display:grid;place-items:center}
+.th span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.errb{border:0;background:none;padding:0;text-align:left;color:var(--err);font-size:12px;font-weight:600;cursor:pointer;min-height:24px;text-decoration:underline}
+.cov{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r2);padding:12px;display:flex;flex-direction:column;gap:8px}
+.cov .lab{font-size:12px;color:var(--mute);text-transform:uppercase;letter-spacing:.06em}
+.cov img{width:100%;border-radius:var(--r1);aspect-ratio:9/16;object-fit:cover;background:var(--chip)}
+#d3stat:empty{display:none}
+.empty-clips{border:1.5px dashed var(--line2);border-radius:var(--r2);padding:26px 16px;text-align:center;color:var(--mute)}
+</style>
+<section id="clipbox" class="clips" aria-labelledby="clipsh">
+  <div class="ch">
+    <h2 id="clipsh" style="font-size:17px">1 · Clips</h2>
+    <label class="btn small" for="fin" style="border-style:dashed">Clips hinzufügen</label>
+    <input id="fin" class="sr" type="file" accept="video/*,image/*" multiple>
+  </div>
+  <div id="cliphint" class="empty-clips">Videos und Fotos hierher ziehen oder „Clips hinzufügen“ tippen. MP4, MOV, JPG oder PNG, Hochformat oder Querformat.</div>
+  <div id="strip" class="strip" aria-live="polite"></div>
+  <div id="cliprow" class="hr" hidden><button id="rmbad" class="btn small" type="button" hidden style="color:var(--err)"></button><button id="nbrm" class="btn small" type="button" hidden></button></div>
+</section>
+
+<style>
+.ask{display:flex;flex-wrap:wrap;gap:10px;background:var(--card);border:1.5px solid var(--ink);border-radius:var(--r2);padding:10px}
+.ask input{flex:1 1 320px;border:0;background:transparent;padding:10px 8px;font-size:17px;min-height:44px}
+.ask input:focus-visible{outline:none}
+.ask select{min-height:44px;border:1.5px solid var(--line2);border-radius:var(--r1);background:var(--card);padding:0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:36px;border:0;border-radius:999px;background:var(--chip);padding:0 14px;cursor:pointer;font-size:14px}
+.chip:hover{background:var(--line)}
+</style>
+<form id="askf" class="ask" aria-label="Schnitt-Befehl">
+  <label for="prompt" class="sr">Wie soll geschnitten werden?</label>
+  <input id="prompt" autocomplete="off" placeholder="z. B. Mach daraus einen TUFF Edit: schnelle Schnitte auf den Beat">
+  <label for="len" class="sr">Länge</label>
+  <select id="len"><option value="15">15 s</option><option value="24" selected>24 s</option><option value="30">30 s</option><option value="45">45 s</option><option value="60">60 s</option></select>
+  <button id="planbtn" class="btn dark" type="submit">Drehbuch schreiben</button>
+</form>
+<div class="chips" id="chips"></div>
+
+<style>
+.main{display:flex;flex-wrap:wrap;gap:22px;align-items:flex-start}
+.left{flex:999 1 560px;display:flex;flex-direction:column;gap:14px}
+.right{flex:1 1 300px;max-width:360px;display:flex;flex-direction:column;gap:10px;position:sticky;top:12px}
+@media(max-width:900px){.right{position:static;max-width:none;order:-1}.right .stage,.right .result video{width:min(260px,70%);align-self:center}.right #pmeta{text-align:center}}
+.note{border:1.5px dashed var(--line2);border-radius:var(--r2);padding:40px 24px;text-align:center;color:var(--mute);text-wrap:balance}
+.busy{background:var(--card);border-radius:var(--r2);padding:40px 24px;text-align:center;color:var(--mute)}
+@keyframes pulse{50%{opacity:.4}}.busy{animation:pulse 1.2s ease-in-out infinite}
+.err{background:#FBEAE8;color:var(--err);border-radius:var(--r2);padding:14px 16px}
+.music{background:var(--ink);color:var(--bg);border-radius:var(--r2);padding:14px 16px;display:flex;flex-direction:column;gap:10px}
+.music .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.music .lab{font-size:12px;color:var(--line2);text-transform:uppercase;letter-spacing:.06em}
+.music input{flex:1 1 260px;background:#26282C;border:1px solid #3A3D42;border-radius:var(--r1);color:var(--bg);padding:10px 12px;min-height:44px}
+.music .btn{border-color:#5C5E63;color:var(--bg)}
+.music audio{width:100%;height:40px}
+.seg{display:flex;gap:4px;background:#26282C;border-radius:var(--r1);padding:4px}
+.seg button{flex:1;min-height:40px;border:0;border-radius:6px;background:transparent;color:var(--line2);font-weight:600;cursor:pointer}
+.seg button[aria-checked=true]{background:var(--bg);color:var(--ink)}
+.music .tap{flex:1 1 100%;min-height:60px;white-space:normal;text-align:center;font-size:16px;background:var(--acc);border-color:var(--acc);color:var(--ink);touch-action:manipulation;user-select:none}
+.music .hint{margin:0;font-size:13px;color:var(--line2)}
+.scenes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(auto-fill,minmax(min(190px,100%),1fr));gap:12px}
+.sc{width:100%;text-align:left;background:var(--card);border:1.5px solid var(--line);border-radius:var(--r2);padding:12px;cursor:pointer;display:flex;flex-direction:column;gap:6px}
+.sc[aria-pressed=true]{border:2px solid var(--acc);padding:11.5px}
+.sc .top{display:flex;justify-content:space-between;font-size:12px;color:var(--mute)}
+.sc .cn{font-family:"Space Grotesk",sans-serif;font-weight:500;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.sc .tx{font-size:13px;color:#3D3F44}
+.tags{display:flex;gap:6px;flex-wrap:wrap}.tag{background:var(--chip);border-radius:999px;padding:2px 10px;font-size:12px}
+.addsc{border:1.5px dashed var(--line2);border-radius:var(--r2);background:transparent;min-height:96px;cursor:pointer;color:var(--mute);font-weight:600}
+.ed{background:var(--card);border:1.5px solid var(--line);border-radius:var(--r2);padding:14px;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(150px,100%),1fr));gap:12px}
+.ed h3{grid-column:1/-1;font-size:16px}
+.f{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--mute)}
+.f input,.f select{min-height:44px;border:1.5px solid var(--line2);border-radius:var(--r1);background:var(--card);padding:0 10px;color:var(--ink);font-size:16px}
+.f.wide{grid-column:1/-1}
+.ed .acts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px}
+.ed .del{margin-left:auto;color:var(--err);border-color:transparent}
+.stage{aspect-ratio:9/16;background:var(--ink);border-radius:var(--r2);overflow:hidden;position:relative}
+.stage canvas{width:100%;height:100%;display:block}
+.stage .ov{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;text-align:center;padding:24px;color:var(--line2);pointer-events:none}
+.prog{height:8px;background:var(--line);border-radius:999px;overflow:hidden}
+.prog div{height:100%;width:0;background:var(--acc)}
+.result video{width:100%;border-radius:var(--r2);background:#000;aspect-ratio:9/16}
+.row2{display:flex;gap:8px;flex-wrap:wrap}.row2 .btn{flex:1 1 140px}
+.meta{font-size:13px}
+</style>
+<div class="main">
+  <section class="left" aria-live="polite">
+    <div id="v-idle" class="note">Die KI schaut sich deine Clips an und schreibt zuerst ein Drehbuch: welche Clips, welche Stelle, welcher Text, welche Musik. Du prüfst es, änderst einzelne Szenen und renderst erst dann.</div>
+    <div id="v-busy" class="busy" hidden></div>
+    <div id="v-err" class="err" hidden></div>
+    <div id="v-plan" hidden style="display:flex;flex-direction:column;gap:14px">
+      <div class="music">
+        <div class="row" style="justify-content:space-between"><span class="lab">Musik</span><span id="mstat" class="num" style="font-size:13px;color:var(--line2)"></span></div>
+        <div class="seg" id="museg" role="radiogroup" aria-label="Woher kommt die Musik?"><button type="button" role="radio" data-mus="none">Sound in Instagram</button><button type="button" role="radio" data-mus="ki">KI-Musik</button></div>
+        <div id="m-ki" class="row">
+          <label for="mprompt" class="sr">Musik-Beschreibung</label>
+          <input id="mprompt" autocomplete="off">
+          <button id="mgen" class="btn" type="button">Musik erzeugen</button>
+        </div>
+        <div id="m-none" style="display:flex;flex-direction:column;gap:10px">
+          <p class="hint">Spiel den Sound in Instagram ab und tippe mindestens 4-mal im Takt. Die Schnitte landen dann genau auf dem Beat.</p>
+          <div class="row">
+            <label for="bpm" class="sr">Tempo in BPM</label>
+            <input id="bpm" type="number" inputmode="numeric" min="60" max="180" style="flex:0 0 92px;font-size:17px"><span class="num" style="color:var(--line2)">BPM</span>
+            <button id="tap" class="btn tap" type="button">Takt antippen</button>
+          </div>
+        </div>
+        <audio id="maudio" controls hidden></audio>
+      </div>
+      <ol id="scenes" class="scenes"></ol>
+      <div id="editor" class="ed"></div>
+    </div>
+  </section>
+
+  <aside id="aside" class="right" aria-label="Vorschau und Export" hidden>
+    <div id="result" class="result" hidden style="display:flex;flex-direction:column;gap:8px">
+      <video id="rvid" controls playsinline></video>
+      <span id="rmeta" class="meta mute num"></span>
+      <a id="dl" class="btn acc" href="#" download style="min-height:50px">Video herunterladen</a>
+    </div>
+    <div class="stage" id="stage"><canvas id="cv" width="1080" height="1920" aria-label="Reel-Vorschau"></canvas><div id="ov" class="ov">Vorschau (9:16)</div></div>
+    <div id="pmeta" class="meta mute num"></div>
+    <div id="d3stat" class="meta mute num"></div>
+    <div class="row2">
+      <button id="playsc" class="btn" type="button" disabled>Szene abspielen</button>
+      <button id="playall" class="btn" type="button" disabled>Ganzes Reel</button>
+    </div>
+    <button id="render" class="btn acc" type="button" disabled style="min-height:50px">Reel rendern</button>
+    <button id="stop" class="btn" type="button" hidden>Stopp</button>
+    <div id="progw" hidden><div class="prog"><div id="prog"></div></div><div id="progt" class="meta mute num" style="margin-top:6px"></div></div>
+    <div class="cov">
+      <span class="lab">Titelbild · Nano Banana 3</span>
+      <label class="f">Text auf dem Titelbild<input id="ctext" maxlength="60" autocomplete="off"></label>
+      <button id="cgen" class="btn dark" type="button">Titelbild erstellen</button>
+      <img id="cimg" alt="Erzeugtes Titelbild" hidden>
+      <a id="cdl" class="btn acc" href="#" download hidden>Titelbild herunterladen (PNG)</a>
+    </div>
+  </aside>
+</div>
+</div>
+
+<style>
+dialog{border:0;border-radius:var(--r2);padding:0;max-width:min(560px,calc(100vw - 24px));width:100%;background:var(--card);color:var(--ink);overscroll-behavior:contain}
+dialog::backdrop{background:rgba(23,24,26,.5)}
+.dlg{padding:20px;display:flex;flex-direction:column;gap:14px;max-height:85dvh;overflow:auto}
+.dlg p{margin:0;font-size:13px}
+.chk{display:flex;gap:10px;align-items:flex-start;font-size:14px;color:var(--ink)}
+.chk input{width:22px;height:22px;margin-top:1px;accent-color:var(--acc)}
+.f input[type=range]{padding:0;accent-color:var(--acc)}
+.toast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);background:var(--ink);color:var(--bg);border-radius:var(--r1);padding:10px 14px;display:flex;gap:12px;align-items:center;max-width:calc(100vw - 24px);box-shadow:0 8px 24px rgba(0,0,0,.2);z-index:9}
+.toast button{background:none;border:0;color:var(--acc);font-weight:600;cursor:pointer;min-height:36px}
+</style>
+<dialog id="setd" aria-labelledby="seth">
+  <form class="dlg" method="dialog" id="setf">
+    <h2 id="seth" style="font-size:20px">Einstellungen</h2>
+    <p class="mute">Die Schlüssel bleiben nur in diesem Browser gespeichert und gehen direkt an Anthropic, ElevenLabs bzw. Google.</p>
+    <label class="f">Claude-API-Schlüssel (Anthropic)<input id="kA" type="password" autocomplete="off" placeholder="sk-ant-…"></label>
+    <label class="f">Claude-Modell<input id="mA" autocomplete="off"></label>
+    <label class="f">ElevenLabs-API-Schlüssel<input id="kE" type="password" autocomplete="off" placeholder="sk_…"></label>
+    <label class="f">Google-Gemini-API-Schlüssel (für Nano Banana 3)<input id="kG" type="password" autocomplete="off" placeholder="AIza…"></label>
+    <label class="f">Bildmodell<input id="mG" autocomplete="off"></label>
+    <label class="chk"><input id="nb3d" type="checkbox"><span>3D-Ebenen mit Nano Banana 3 statt Tiefen-KI im Browser (genauer, ca. 0,20 $ pro Foto)</span></label>
+    <label class="f">Musik-Modell<select id="mE"><option value="music_v2_5">music_v2_5 (neueste)</option><option value="music_v2">music_v2</option><option value="music_v1">music_v1</option></select></label>
+    <label class="chk"><input id="beat" type="checkbox" checked><span>Schnitte auf den Beat legen</span></label>
+    <label class="chk"><input id="d3" type="checkbox" checked><span>3D-Tiefe für Fotos (KI im Browser, lädt beim ersten Mal ca. 30 MB)</span></label>
+    <label class="chk"><input id="wh" type="checkbox"><span>Gesprochenes untertiteln (Whisper im Browser, lädt beim ersten Mal ca. 80 MB)</span></label>
+    <label class="f">Musik-Lautstärke <span id="vMv" class="num"></span><input id="vM" type="range" min="0" max="100" step="5"></label>
+    <label class="f">Originalton der Clips <span id="vOv" class="num"></span><input id="vO" type="range" min="0" max="100" step="5"></label>
+    <div class="row2"><button class="btn dark" value="ok" type="submit">Speichern</button></div>
+  </form>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden><span id="toastt"></span><button id="toastb" type="button" hidden>Rückgängig</button></div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const nf1 = new Intl.NumberFormat('de-DE', {minimumFractionDigits:1, maximumFractionDigits:1});
+const nfUsd = new Intl.NumberFormat('de-DE', {style:'currency', currency:'USD', maximumFractionDigits:2});
+const fmtT = (s) => { s = Math.max(0, s); const m = Math.floor(s / 60), r = s - m * 60; return m + ':' + (r < 10 ? '0' : '') + r.toFixed(1).replace('.', ','); };
+const store = { get(k, d) { try { const v = localStorage.getItem('reelwerk-ki:' + k); return v === null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('reelwerk-ki:' + k, JSON.stringify(v)); } catch {} } };
+
+const S = { clips: [], plan: null, sel: 0, musicUrl: null, busy: false, playing: null, subs: {} };
+const cfg = Object.assign({ kA:'', mA:'claude-sonnet-5-5', kE:'', mE:'music_v2_5', kG:'', mG:'gemini-nano-banana-3', nb3d:true, beat:true, wh:false, d3:true, vM:80, vO:0 }, store.get('cfg', {}));
+if (!cfg.mus) cfg.mus = 'none'; // 'none' = ohne Musik rendern, Sound kommt später in Instagram dazu; 'ki' = ElevenLabs
+const TJS = 'https://cdn.jsdelivr.net/npm/@huggingface/transformers@3.5.1';
+const HEIC = 'https://cdn.jsdelivr.net/npm/heic-to@1.6.7/dist/heic-to.js'; // wandelt HEIC-Fotos (Samsung, iPhone) im Browser um
+
+const PRESETS = [
+  ['TUFF Edit', 'Mach daraus einen TUFF Edit: schnelle, harte Schnitte auf den Beat, die krassesten Momente zuerst, kurze freche Texte.'],
+  ['Cinematic', 'Ruhiger, cinematic Schnitt mit längeren Einstellungen und etwas Zeitlupe, wenige, dezente Texte.'],
+  ['Vorher–Nachher', 'Vorher–Nachher: erst der Ausgangszustand, dann ein schneller Zusammenschnitt der Arbeit bis zum fertigen Ergebnis.'],
+  ['Erklär-Reel', 'Klares Erklär-Reel: Hook in den ersten 2 Sekunden, dann Schritt für Schritt, jeder Schritt mit kurzem Text.']
+];
+$('chips').innerHTML = PRESETS.map((p, i) => `<button type="button" class="chip" data-i="${i}">${esc(p[0])}</button>`).join('');
+$('chips').addEventListener('click', (e) => { const b = e.target.closest('[data-i]'); if (b) { $('prompt').value = PRESETS[b.dataset.i][1]; $('prompt').focus(); } });
+
+/* ---------- Toast ---------- */
+let toastT, toastUndo;
+function toast(msg, undo) {
+  clearTimeout(toastT); $('toastt').textContent = msg; $('toast').hidden = false;
+  toastUndo = undo; $('toastb').hidden = !undo;
+  toastT = setTimeout(() => { $('toast').hidden = true; toastUndo = null; }, undo ? 6000 : 4000);
+}
+$('toastb').addEventListener('click', () => { if (toastUndo) toastUndo(); $('toast').hidden = true; toastUndo = null; });
+
+/* ---------- Einstellungen ---------- */
+function fillSet() {
+  for (const k of ['kA','mA','kE','mE','kG','mG']) $(k).value = cfg[k];
+  $('nb3d').checked = cfg.nb3d; $('beat').checked = cfg.beat; $('wh').checked = cfg.wh; $('d3').checked = cfg.d3; $('vM').value = cfg.vM; $('vO').value = cfg.vO; volLabels();
+}
+function volLabels() { $('vMv').textContent = $('vM').value + ' %'; $('vOv').textContent = $('vO').value + ' %'; }
+$('vM').addEventListener('input', volLabels); $('vO').addEventListener('input', volLabels);
+$('openset').addEventListener('click', () => { fillSet(); $('setd').showModal(); });
+$('setf').addEventListener('submit', () => {
+  for (const k of ['kA','mA','kE','mE','kG','mG']) cfg[k] = $(k).value.trim();
+  if (!cfg.mA) cfg.mA = 'claude-sonnet-5-5'; if (!cfg.mG) cfg.mG = 'gemini-nano-banana-3'; cfg.nb3d = $('nb3d').checked;
+  cfg.beat = $('beat').checked; cfg.wh = $('wh').checked; cfg.d3 = $('d3').checked; cfg.vM = +$('vM').value; cfg.vO = +$('vO').value;
+  if (cfg.wh && cfg.vO === 0) cfg.vO = 70;
+  store.set('cfg', cfg); applyVol(); toast('Einstellungen gespeichert'); refreshMeta(); renderClips();
+});
+
+/* ---------- Clips laden ---------- */
+function waitEv(el, ev, ms = 15000) {
+  return new Promise((res, rej) => {
+    const t = setTimeout(() => { el.removeEventListener(ev, ok); rej(new Error('Zeitüberschreitung: ' + ev)); }, ms);
+    function ok() { clearTimeout(t); el.removeEventListener(ev, ok); res(); }
+    el.addEventListener(ev, ok);
+    el.addEventListener('error', () => { clearTimeout(t); rej(new Error('Video lässt sich nicht lesen')); }, { once: true });
+  });
+}
+async function seek(v, t) { if (Math.abs(v.currentTime - t) < 0.01 && v.readyState >= 2) return; v.currentTime = t; await waitEv(v, 'seeked'); }
+const IMG_DUR = 6; // so lange darf ein Foto höchstens im Reel stehen (Sekunden)
+const dims = (el) => el.videoWidth ? [el.videoWidth, el.videoHeight] : [el.naturalWidth || el.width, el.naturalHeight || el.height];
+const isImg = (c) => c.kind === 'image';
+function grab(v, w) {
+  const [vw, vh] = dims(v), h = Math.round(w * vh / vw), c = document.createElement('canvas');
+  c.width = w; c.height = h; c.getContext('2d').drawImage(v, 0, 0, w, h); return c;
+}
+const IMG_MAX = 1600; // längste Seite eines Fotos im Speicher (reicht für 1080×1920, schont den Handy-Speicher)
+function viaImg(url) {
+  return new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = () => rej(new Error('img')); i.src = url; });
+}
+async function sniffHeic(f) {
+  if (/hei[cf]/i.test(f.type) || /\.hei[cf]$/i.test(f.name)) return true;
+  try { return /^(heic|heix|hevc|hevx|mif1|msf1)$/.test(new TextDecoder().decode(await f.slice(8, 12).arrayBuffer())); } catch { return false; }
+}
+async function loadPhoto(f, url, clip) {
+  let src;
+  try { src = await viaImg(url); } catch { src = null; }
+  if (!src || !src.naturalWidth) { try { src = await createImageBitmap(f); } catch { src = null; } }
+  if (!src && await sniffHeic(f)) {
+    clip.heic = true; clip.note = 'Umwandeln…'; renderClips();
+    const { heicTo } = await import(HEIC);
+    src = await heicTo({ blob: f, type: 'bitmap' });
+  }
+  if (!src) throw new Error('decode');
+  const c = fit(src, IMG_MAX); if (src.close) src.close();
+  return c;
+}
+function fit(src, max) { // Bild auf höchstens max Pixel (längste Seite) in eine Leinwand zeichnen
+  const [w0, h0] = dims(src), sc = Math.min(1, max / Math.max(w0, h0)), c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(w0 * sc)); c.height = Math.max(1, Math.round(h0 * sc));
+  c.getContext('2d').drawImage(src, 0, 0, c.width, c.height); return c;
+}
+async function addImage(f) {
+  const url = URL.createObjectURL(f);
+  const clip = { id: crypto.randomUUID(), kind: 'image', name: f.name.replace(/\.[^.]+$/, ''), file: f, url, el: null, dur: 0, frames: [], thumb: '' };
+  S.clips.push(clip); renderClips();
+  try {
+    clip.el = await loadPhoto(f, url, clip);
+    if (clip.heic) { // die Tiefen-KI braucht ein lesbares Bild statt der HEIC-Datei
+      const jpg = await new Promise((r) => clip.el.toBlob(r, 'image/jpeg', 0.9));
+      URL.revokeObjectURL(url); clip.url = URL.createObjectURL(jpg);
+    }
+    clip.frames.push({ t: 0, data: grab(clip.el, 512).toDataURL('image/jpeg', 0.75).split(',')[1] });
+    clip.thumb = grab(clip.el, 180).toDataURL('image/jpeg', 0.75); clip.dur = IMG_DUR;
+  } catch (e) {
+    const t = (f.type || '').toLowerCase();
+    clip.bad = clip.heic
+      ? 'HEIC-Foto ließ sich nicht umwandeln. Beim ersten Mal braucht die App Internet (ca. 3 MB). Sonst in der Kamera „HEIF-Bilder“ ausschalten.'
+      : `Foto „${f.name}“ (${t || 'unbekanntes Format'}, ${(f.size / 1e6).toFixed(1).replace('.', ',')} MB) lässt sich nicht lesen.`;
+  }
+  clip.note = ''; renderClips();
+}
+async function addFiles(files) {
+  const isImgFile = (f) => f.type.startsWith('image/') || /\.(jpe?g|png|webp|gif|heic|heif)$/i.test(f.name);
+  const vids = [...files].filter((f) => isImgFile(f) || f.type.startsWith('video/') || /\.(mp4|mov|m4v|webm)$/i.test(f.name));
+  if (!vids.length) { toast('Keine Video- oder Bilddatei gefunden'); return; }
+  for (const f of vids) {
+    if (isImgFile(f)) { await addImage(f); continue; }
+    const url = URL.createObjectURL(f), v = document.createElement('video');
+    v.src = url; v.muted = false; v.playsInline = true; v.preload = 'auto'; v.crossOrigin = 'anonymous';
+    const clip = { id: crypto.randomUUID(), kind: 'video', name: f.name.replace(/\.[^.]+$/, ''), file: f, url, el: v, dur: 0, frames: [], thumb: '' };
+    S.clips.push(clip); renderClips();
+    try {
+      await waitEv(v, 'loadedmetadata'); clip.dur = v.duration;
+      const n = Math.max(2, Math.min(5, Math.ceil(clip.dur / 4)));
+      for (let i = 0; i < n; i++) {
+        const t = Math.min(clip.dur - 0.05, (clip.dur * (i + 0.5)) / n);
+        await seek(v, t);
+        const c = grab(v, 384); clip.frames.push({ t, data: c.toDataURL('image/jpeg', 0.7).split(',')[1] });
+        if (i === 0) clip.thumb = grab(v, 180).toDataURL('image/jpeg', 0.75);
+      }
+      await seek(v, 0);
+    } catch (e) { clip.bad = e.message; }
+    renderClips();
+  }
+}
+function renderClips() {
+  const total = S.clips.reduce((a, c) => a + c.dur, 0);
+  $('clipsum').textContent = S.clips.length ? `${S.clips.length} ${S.clips.length === 1 ? 'Clip' : 'Clips'} · ${Math.floor(total / 60)}:${String(Math.round(total % 60)).padStart(2, '0')} min` : 'Noch keine Clips';
+  $('cliphint').hidden = S.clips.length > 0;
+  $('strip').innerHTML = S.clips.map((c, i) => `<div class="th"><div class="img" style="background-image:url('${c.thumb}')"><b>${i + 1}</b><button class="x" type="button" data-del="${i}" aria-label="Clip ${i + 1} entfernen"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div><span title="${esc(c.name)}">${esc(c.name)}</span>${c.bad ? `<button type="button" class="errb" data-err="${i}">Fehler – warum?</button>` : `<span class="mute num">${c.note || (isImg(c) ? (c.dur ? (c.noPeople ? 'Foto · ohne Personen' : 'Foto') : 'Laden…') : c.dur ? fmtT(c.dur) : 'Laden…')}</span>`}</div>`).join('');
+  const nBad = S.clips.filter((c) => c.bad).length;
+  $('rmbad').hidden = !nBad; $('rmbad').textContent = `${nBad} fehlerhafte entfernen`;
+  const nPh = S.clips.filter((c) => isImg(c) && c.dur && !c.bad && !c.noPeople && !c.nbBusy).length, running = S.clips.some((c) => c.nbBusy);
+  $('nbrm').hidden = !nPh && !running; $('nbrm').disabled = running;
+  $('nbrm').textContent = running ? 'KI entfernt Personen …' : `Personen entfernen · ${nPh} ${nPh === 1 ? 'Foto' : 'Fotos'} (ca. ${nfUsd.format(nPh * NB_EDIT)})`;
+  $('cliprow').hidden = $('rmbad').hidden && $('nbrm').hidden;
+}
+$('strip').addEventListener('click', (e) => {
+  const er = e.target.closest('[data-err]'); if (er) { const c = S.clips[+er.dataset.err]; if (c) toast(c.bad); return; }
+  const b = e.target.closest('[data-del]'); if (!b || S.busy) return;
+  const i = +b.dataset.del, [c] = S.clips.splice(i, 1);
+  if (S.plan) { S.plan.scenes = S.plan.scenes.filter((s) => s.clip !== i).map((s) => ({ ...s, clip: s.clip > i ? s.clip - 1 : s.clip })); S.sel = 0; renderPlan(); }
+  renderClips(); toast(`„${c.name}“ entfernt`);
+});
+$('rmbad').addEventListener('click', () => {
+  if (S.busy) return;
+  const keep = S.clips.filter((c) => !c.bad), n = S.clips.length - keep.length;
+  if (S.plan) { const map = new Map(keep.map((c) => [c, S.clips.indexOf(c)])); const idx = keep.map((c) => map.get(c));
+    S.plan.scenes = S.plan.scenes.filter((s) => idx.includes(s.clip)).map((s) => ({ ...s, clip: idx.indexOf(s.clip) })); S.sel = 0; }
+  S.clips = keep; renderClips(); if (S.plan) renderPlan(); toast(`${n} fehlerhafte ${n === 1 ? 'Datei' : 'Dateien'} entfernt`);
+});
+$('fin').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
+const box = $('clipbox');
+['dragenter','dragover'].forEach((ev) => box.addEventListener(ev, (e) => { e.preventDefault(); box.classList.add('drag'); }));
+['dragleave','drop'].forEach((ev) => box.addEventListener(ev, () => box.classList.remove('drag')));
+box.addEventListener('drop', (e) => { e.preventDefault(); addFiles(e.dataTransfer.files); });
+
+/* ---------- Ansichten ---------- */
+function view(name, msg) {
+  $('v-idle').hidden = name !== 'idle'; $('v-busy').hidden = name !== 'busy'; $('v-err').hidden = name !== 'err';
+  $('v-plan').hidden = !S.plan || name === 'busy'; $('aside').hidden = !S.plan;
+  if (name === 'busy') $('v-busy').textContent = msg; if (name === 'err') $('v-err').textContent = msg;
+  if (name === 'err' && S.plan) $('v-plan').hidden = false;
+}
+
+/* ---------- Claude: Drehbuch ---------- */
+const SYS = `Du bist ein erfahrener Cutter für Reels und TikToks im Hochformat 9:16.
+Du bekommst nummerierte Clips mit Dauer und Standbildern (mit Zeitstempel) und den Wunsch des Nutzers.
+Plane einen Schnitt und antworte NUR mit JSON in genau dieser Form, ohne Text davor oder danach:
+{"titel":"kurzer Titel","musik":{"prompt":"englische Beschreibung für einen KI-Musikgenerator: Genre, Stimmung, Instrumente, Tempo, instrumental","bpm":128},"szenen":[{"clip":0,"start":1.2,"ende":3.0,"tempo":1,"text":"","effekt":"none","fahrt":""}]}
+Regeln:
+- clip ist die Clip-Nummer (ab 0). start und ende in Sekunden innerhalb der Clip-Dauer, ende > start + 0.4.
+- tempo zwischen 0.5 (Zeitlupe) und 2 (schneller). Die Länge einer Szene im fertigen Video ist (ende-start)/tempo.
+- Die Summe aller Szenenlängen soll ungefähr der Ziel-Länge entsprechen.
+- Starke Hook in den ersten 2 Sekunden. Nimm die besten Momente, die du auf den Standbildern siehst.
+- text: kurzer Bildtext auf Deutsch (höchstens 5 Wörter) oder "" – nicht jede Szene braucht Text.
+- effekt: "none", "zoom" (kurzer Zoom-Punch beim Schnitt), "flash" (weißer Blitz beim Schnitt) oder "flug" (schneller Flug-Übergang: Wischen mit Bewegungsunschärfe in die Szene, wie ein Drohnenflug zum nächsten Motiv – ideal für dynamische Edits und Baustellen-Rundgänge). Sparsam einsetzen.
+- fahrt (nur bei Fotos): 3D-Kamerafahrt durch das Foto: "rein", "raus", "links", "rechts" oder "hoch". Wechsel die Richtung zwischen Fotos ab.
+- Fotos (als FOTO markiert) sind Standbilder mit automatischer langsamer Kamerafahrt: start 0, ende = gewünschte Einblendezeit (0.8 bis 6 Sekunden), tempo 1.
+- 4 bis 16 Szenen. Die Musik muss zur Stimmung passen und bpm muss zum Schnitttempo passen.`;
+
+function buildContent(prompt, len) {
+  const content = [];
+  let budget = 40, per = Math.max(1, Math.floor(budget / Math.max(1, S.clips.length)));
+  S.clips.forEach((c, i) => {
+    const fr = c.frames.length <= per ? c.frames : c.frames.filter((_, k) => k % Math.ceil(c.frames.length / per) === 0).slice(0, per);
+    content.push({ type: 'text', text: isImg(c) ? `Clip ${i}: „${c.name}“, FOTO (Standbild), höchstens ${IMG_DUR} s einblendbar:` : `Clip ${i}: „${c.name}“, Video, Dauer ${c.dur.toFixed(1)} s. Standbilder bei ${fr.map((f) => f.t.toFixed(1) + ' s').join(', ')}:` });
+    fr.forEach((f) => content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: f.data } }));
+  });
+  content.push({ type: 'text', text: `Ziel-Länge: ${len} Sekunden.${cfg.mus === 'none' && S.tapBpm ? `\nDie Musik ist vorgegeben: ${S.tapBpm} BPM. Setze bpm genau auf ${S.tapBpm}.` : ''}\nWunsch des Nutzers: ${prompt}` });
+  return content;
+}
+async function askClaude(prompt, len) {
+  const r = await fetch('https://api.anthropic.com/v1/messages', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json', 'x-api-key': cfg.kA, 'anthropic-version': '2023-06-01', 'anthropic-dangerous-direct-browser-access': 'true' },
+    body: JSON.stringify({ model: cfg.mA, max_tokens: 4000, system: SYS, messages: [{ role: 'user', content: buildContent(prompt, len) }] })
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(`Claude meldet ${r.status}: ${j.error?.message || 'unbekannter Fehler'}. Prüfe Schlüssel und Modellname in den Einstellungen.`);
+  const txt = (j.content || []).filter((b) => b.type === 'text').map((b) => b.text).join('');
+  const a = txt.indexOf('{'), b = txt.lastIndexOf('}');
+  if (a < 0 || b < a) throw new Error('Claude hat kein lesbares Drehbuch geliefert. Versuch es noch einmal.');
+  return JSON.parse(txt.slice(a, b + 1));
+}
+const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
+const SPEEDS = [0.5, 0.75, 1, 1.5, 2];
+const MOVES = ['rein', 'raus', 'links', 'rechts', 'hoch'];
+function cleanPlan(raw) {
+  const scenes = (raw.szenen || raw.scenes || []).map((s) => {
+    const clip = clamp(Math.round(+s.clip || 0), 0, S.clips.length - 1), dur = S.clips[clip].dur;
+    let start = clamp(+s.start || 0, 0, Math.max(0, dur - 0.5)), end = clamp(+s.ende || +s.end || start + 2, start + 0.4, dur);
+    const sp = SPEEDS.reduce((p, c) => Math.abs(c - (+s.tempo || 1)) < Math.abs(p - (+s.tempo || 1)) ? c : p, 1);
+    if (isImg(S.clips[clip])) { start = 0; end = clamp(end, 0.8, IMG_DUR); }
+    return { clip, start: +start.toFixed(2), end: +end.toFixed(2), speed: isImg(S.clips[clip]) ? 1 : sp, text: String(s.text || '').slice(0, 60), fx: ['zoom','flash','flug'].includes(s.effekt || s.fx) ? (s.effekt || s.fx) : 'none', move: MOVES.includes(s.fahrt || s.move) ? (s.fahrt || s.move) : 'rein' };
+  }).filter((s) => s.end - s.start >= 0.3);
+  if (!scenes.length) throw new Error('Das Drehbuch hatte keine gültigen Szenen. Versuch es noch einmal.');
+  return { title: String(raw.titel || 'Reel'), music: { prompt: String(raw.musik?.prompt || 'energetic instrumental beat'), bpm: clamp(+raw.musik?.bpm || 120, 60, 180) }, scenes };
+}
+$('askf').addEventListener('submit', async (e) => {
+  e.preventDefault(); if (S.busy) return;
+  const prompt = $('prompt').value.trim(), len = +$('len').value;
+  if (!S.clips.length || S.clips.some((c) => !c.dur && !c.bad)) { toast(S.clips.length ? 'Clips laden noch…' : 'Lade zuerst Clips hoch'); return; }
+  if (!prompt) { toast('Schreib, wie geschnitten werden soll'); $('prompt').focus(); return; }
+  if (!cfg.kA) { toast('Trag zuerst deinen Claude-API-Schlüssel ein'); fillSet(); $('setd').showModal(); return; }
+  if (S.clips.some((c) => c.bad)) { toast('Entferne zuerst die Clips mit Fehler'); return; }
+  setBusy(true); view('busy', `Claude schaut sich ${S.clips.length} Clips an und schreibt das Drehbuch…`);
+  try {
+    S.plan = cleanPlan(await askClaude(prompt, len)); S.sel = 0; S.musicUrl = null; showResult(false);
+    $('maudio').hidden = true; $('mprompt').value = S.plan.music.prompt;
+    renderPlan(); view('plan'); drawScenePoster();
+    if (cfg.mus === 'none' && S.tapBpm) { S.plan.music.bpm = S.tapBpm; renderPlan(); }
+    $('ctext').value = S.plan.title; $('cimg').hidden = $('cdl').hidden = true; prebuild3D();
+    musUI(); if (cfg.mus === 'ki') { if (cfg.kE) genMusic(); else $('mstat').textContent = 'Kein ElevenLabs-Schlüssel – Reel wird ohne Musik gerendert'; }
+  } catch (err) { view('err', err.message.includes('Failed to fetch') ? 'Keine Verbindung zu Claude. Prüfe deine Internetverbindung.' : err.message); }
+  setBusy(false);
+});
+
+/* ---------- Zeitplan ---------- */
+function timeline() {
+  const beat = S.plan ? 60 / S.plan.music.bpm : 0.5; let t = 0;
+  return S.plan.scenes.map((s, i) => {
+    const clipDur = S.clips[s.clip].dur; let out = (s.end - s.start) / s.speed;
+    if (cfg.beat) {
+      const snapped = Math.max(beat, Math.round(out / beat) * beat);
+      if (s.start + snapped * s.speed <= clipDur) out = snapped; else out = Math.max(beat, Math.floor((clipDur - s.start) / s.speed / beat) * beat) || out;
+    }
+    const r = { ...s, out, t0: t, i }; t += out; return r;
+  });
+}
+const totalLen = () => { const tl = timeline(); return tl.length ? tl[tl.length - 1].t0 + tl[tl.length - 1].out : 0; };
+
+/* ---------- Drehbuch anzeigen und bearbeiten ---------- */
+function renderPlan() {
+  if (!S.plan) return;
+  const tl = timeline();
+  $('scenes').innerHTML = tl.map((s, i) => `<li><button type="button" class="sc" data-s="${i}" aria-pressed="${i === S.sel}">
+    <span class="top num"><span>Szene ${i + 1}</span><span>${fmtT(s.t0)}–${fmtT(s.t0 + s.out)}</span></span>
+    <span class="cn">${s.clip + 1} · ${esc(S.clips[s.clip].name)}</span>
+    <span class="tx">${s.text ? 'Text: „' + esc(s.text) + '“' : '<span class="mute">kein Text</span>'}</span>
+    <span class="tags"><span class="tag">${isImg(S.clips[s.clip]) ? 'Foto · 3D ' + s.move : s.speed === 1 ? 'Normal' : s.speed < 1 ? 'Zeitlupe ' + nf1.format(s.speed) + '×' : 'Schnell ' + nf1.format(s.speed) + '×'}</span>${s.fx !== 'none' ? `<span class="tag">${({ zoom: 'Zoom', flash: 'Blitz', flug: 'Flug' })[s.fx]}</span>` : ''}</span>
+  </button></li>`).join('') + `<li><button type="button" class="addsc" id="addsc" style="width:100%">+ Szene hinzufügen</button></li>`;
+  renderEditor(); refreshMeta();
+}
+function renderEditor() {
+  const s = S.plan.scenes[S.sel]; if (!s) { $('editor').innerHTML = ''; return; }
+  const c = S.clips[s.clip];
+  $('editor').innerHTML = `<h3>Szene ${S.sel + 1} bearbeiten</h3>
+  <label class="f wide">Clip<select data-k="clip">${S.clips.map((cl, i) => `<option value="${i}" ${i === s.clip ? 'selected' : ''}>${i + 1} · ${esc(cl.name)}</option>`).join('')}</select></label>
+  ${isImg(c) ? '' : `<label class="f">Start (s)<input data-k="start" type="number" inputmode="decimal" step="0.1" min="0" max="${c.dur.toFixed(1)}" value="${s.start}"></label>`}
+  <label class="f">${isImg(c) ? 'Dauer (s)' : 'Ende (s)'}<input data-k="end" type="number" inputmode="decimal" step="0.1" min="0" max="${c.dur.toFixed(1)}" value="${s.end}"></label>
+  ${isImg(c) ? '' : `<label class="f">Tempo<select data-k="speed">${SPEEDS.map((v) => `<option value="${v}" ${v === s.speed ? 'selected' : ''}>${v === 1 ? 'Normal' : nf1.format(v) + '×'}</option>`).join('')}</select></label>`}
+  <label class="f">Effekt beim Schnitt<select data-k="fx">${[['none','Keiner'],['flug','Flug-Übergang'],['zoom','Zoom-Punch'],['flash','Weißer Blitz']].map(([v, l]) => `<option value="${v}" ${v === s.fx ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
+  ${isImg(c) ? `<label class="f">3D-Kamerafahrt<select data-k="move">${MOVES.map((m) => `<option value="${m}" ${m === s.move ? 'selected' : ''}>${m[0].toUpperCase() + m.slice(1)}</option>`).join('')}</select></label>` : ''}
+  <label class="f wide">Bildtext<input data-k="text" maxlength="60" value="${esc(s.text)}" placeholder="leer = kein Text"></label>
+  <div class="acts"><button type="button" class="btn small" data-mv="-1" ${S.sel === 0 ? 'disabled' : ''}>Nach vorn</button><button type="button" class="btn small" data-mv="1" ${S.sel === S.plan.scenes.length - 1 ? 'disabled' : ''}>Nach hinten</button>${isImg(c) ? `<button type="button" class="btn small" data-nb="rm" ${c.nbBusy ? 'disabled' : ''}>${c.nbBusy ? 'KI arbeitet …' : 'Personen entfernen'}</button>${c.orig ? '<button type="button" class="btn small" data-nb="orig">Original zurück</button>' : ''}` : ''}<button type="button" class="btn small del" id="delsc">Szene löschen</button></div>`;
+}
+$('scenes').addEventListener('click', (e) => {
+  if (e.target.closest('#addsc')) {
+    const last = S.plan.scenes[S.sel] || S.plan.scenes[S.plan.scenes.length - 1] || { clip: 0 };
+    const dur = S.clips[last.clip].dur;
+    S.plan.scenes.splice(S.sel + 1, 0, { clip: last.clip, start: 0, end: +Math.min(dur, 2).toFixed(2), speed: 1, text: '', fx: 'none', move: 'rein' });
+    S.sel++; renderPlan(); drawScenePoster(); return;
+  }
+  const b = e.target.closest('[data-s]'); if (!b || S.playing) return;
+  S.sel = +b.dataset.s; showResult(false); renderPlan(); drawScenePoster();
+});
+$('editor').addEventListener('change', (e) => {
+  const k = e.target.dataset.k; if (!k) return;
+  const s = S.plan.scenes[S.sel]; let v = e.target.value;
+  if (k === 'clip') { s.clip = +v; const d = S.clips[s.clip].dur; s.start = clamp(s.start, 0, Math.max(0, d - 0.5)); s.end = clamp(s.end, s.start + 0.3, d); if (isImg(S.clips[s.clip])) { s.speed = 1; s.start = 0; s.end = clamp(s.end, 0.8, IMG_DUR); } }
+  else if (k === 'start' || k === 'end') {
+    const d = S.clips[s.clip].dur; v = clamp(parseFloat(String(v).replace(',', '.')) || 0, 0, d); s[k] = +v.toFixed(2);
+    if (s.end - s.start < 0.3) { if (k === 'start') s.end = +Math.min(d, s.start + 0.3).toFixed(2); else s.start = +Math.max(0, s.end - 0.3).toFixed(2); }
+  }
+  else if (k === 'speed') s.speed = +v; else if (k === 'fx') s.fx = v; else if (k === 'move') s.move = v; else if (k === 'text') s.text = v.slice(0, 60);
+  showResult(false); renderPlan(); drawScenePoster();
+});
+$('editor').addEventListener('click', (e) => {
+  const nbb = e.target.closest('[data-nb]');
+  if (nbb) { const c = S.clips[S.plan.scenes[S.sel].clip]; if (nbb.dataset.nb === 'orig') restorePhoto(c); else if (needG()) removePeople(c); return; }
+  const mv = e.target.closest('[data-mv]');
+  if (mv) { const j = S.sel + +mv.dataset.mv, a = S.plan.scenes; [a[S.sel], a[j]] = [a[j], a[S.sel]]; S.sel = j; renderPlan(); return; }
+  if (e.target.closest('#delsc')) {
+    if (S.plan.scenes.length <= 1) { toast('Das Reel braucht mindestens eine Szene'); return; }
+    const i = S.sel, [old] = S.plan.scenes.splice(i, 1); S.sel = Math.min(i, S.plan.scenes.length - 1); renderPlan(); drawScenePoster();
+    toast(`Szene ${i + 1} gelöscht`, () => { S.plan.scenes.splice(i, 0, old); S.sel = i; renderPlan(); drawScenePoster(); });
+  }
+});
+function refreshMeta() {
+  if (!S.plan) return;
+  const L = totalLen();
+  $('pmeta').textContent = `${S.plan.title} · ${S.plan.scenes.length} Szenen · ${fmtT(L)} · ${S.plan.music.bpm} BPM`;
+  ['playsc','playall','render'].forEach((id) => $(id).disabled = S.busy || !!S.playing);
+  $('render').textContent = `Reel rendern (${fmtT(L)})`;
+  if (document.activeElement !== $('bpm')) $('bpm').value = S.plan.music.bpm;
+}
+
+/* ---------- ElevenLabs: Musik ---------- */
+$('mgen').addEventListener('click', () => { if (!S.plan) return; S.plan.music.prompt = $('mprompt').value.trim() || S.plan.music.prompt; genMusic(); });
+async function genMusic() {
+  if (!cfg.kE) { toast('Trag zuerst deinen ElevenLabs-Schlüssel ein'); fillSet(); $('setd').showModal(); return; }
+  const L = Math.max(3, Math.ceil(totalLen() + 1)), cost = (L / 60) * 0.15;
+  $('mgen').disabled = true; $('mstat').textContent = `Musik wird erzeugt (${L} s, ca. ${nfUsd.format(Math.max(0.01, cost))})…`;
+  try {
+    const r = await fetch('https://api.elevenlabs.io/v1/music?output_format=mp3_44100_128', {
+      method: 'POST', headers: { 'content-type': 'application/json', 'xi-api-key': cfg.kE },
+      body: JSON.stringify({ prompt: `${S.plan.music.prompt}. Around ${S.plan.music.bpm} BPM, for a ${L} second vertical video.`, music_length_ms: L * 1000, model_id: cfg.mE, force_instrumental: true })
+    });
+    if (r.status === 402) { cfg.mus = 'none'; store.set('cfg', cfg); musUI(); $('mgen').disabled = false; toast('KI-Musik braucht ein bezahltes ElevenLabs-Konto. Das Reel wird ohne Musik gerendert.'); return; }
+    if (!r.ok) { let m = ''; try { const j = await r.json(); m = j.detail?.message || j.detail?.[0]?.msg || JSON.stringify(j.detail || j).slice(0, 160); } catch {} throw new Error(`ElevenLabs meldet ${r.status}${m ? ': ' + m : ''}`); }
+    const blob = await r.blob(); if (S.musicUrl) URL.revokeObjectURL(S.musicUrl);
+    S.musicUrl = URL.createObjectURL(blob); $('maudio').src = S.musicUrl; $('maudio').hidden = false;
+    $('mstat').textContent = `${L} s · ${S.plan.music.bpm} BPM`;
+  } catch (err) {
+    $('mstat').textContent = err.message.includes('Failed to fetch') ? 'Keine Verbindung zu ElevenLabs – Reel geht auch ohne Musik' : err.message;
+  }
+  $('mgen').disabled = false;
+}
+
+/* ---------- Musik-Quelle und Takt antippen ---------- */
+function musUI() {
+  const ki = cfg.mus === 'ki';
+  document.querySelectorAll('[data-mus]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.mus === cfg.mus)));
+  $('m-ki').hidden = !ki; $('m-none').hidden = ki; $('maudio').hidden = !ki || !S.musicUrl;
+  if (!ki) $('mstat').textContent = 'Ohne Musik rendern';
+  else if (!S.musicUrl && !$('mgen').disabled) $('mstat').textContent = 'Noch keine Musik';
+  if (S.plan) refreshMeta();
+}
+$('museg').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-mus]'); if (!b || S.playing) return;
+  cfg.mus = b.dataset.mus; store.set('cfg', cfg); musUI();
+});
+function setBpm(v) {
+  v = clamp(Math.round(v) || 120, 60, 180); S.tapBpm = v;
+  if (S.plan && S.plan.music.bpm !== v) { S.plan.music.bpm = v; renderPlan(); }
+  if (document.activeElement !== $('bpm')) $('bpm').value = v;
+}
+$('bpm').addEventListener('change', () => setBpm(+$('bpm').value));
+let taps = [];
+function tapBeat() {
+  if (S.playing) return;
+  const now = performance.now();
+  if (taps.length && now - taps[taps.length - 1] > 2000) taps = []; // längere Pause: neu anfangen
+  taps.push(now); if (taps.length > 16) taps.shift();
+  if (taps.length < 4) { $('tap').textContent = `Weiter im Takt tippen … ${taps.length} von 4`; return; }
+  const d = taps.slice(1).map((t, i) => t - taps[i]).sort((a, b) => a - b);
+  let bpm = 60000 / d[d.length >> 1];
+  while (bpm < 70) bpm *= 2; while (bpm > 180) bpm /= 2;
+  setBpm(bpm); $('tap').textContent = `${Math.round(bpm)} BPM erkannt – weiter tippen macht es genauer`;
+}
+$('tap').addEventListener('pointerdown', (e) => { e.preventDefault(); tapBeat(); });
+$('tap').addEventListener('click', (e) => { if (e.detail === 0) tapBeat(); }); // Tastatur
+
+/* ---------- Nano Banana 3 (Google): Personen entfernen, 3D-Ebenen, Titelbild ---------- */
+const NB_EDIT = 0.06; // geschätzte Kosten in $ pro bearbeitetem Foto (2K)
+const RM_PROMPT = 'Using the provided photo, remove every person completely, including their shadows and reflections. Fill the removed areas so they blend naturally with the surroundings. Keep everything else exactly the same: framing, perspective, lighting, colors and every detail of the construction work. Do not add anything new. If there are no people, return the photo unchanged.';
+const LAYER_PROMPT = 'Decompose this photo into 4 separate full-canvas registered layers for a 3D parallax camera move, keeping every element at its EXACT original pixel coordinates and scale (do not re-center, enlarge, or crop any layer). Order them from farthest to nearest: (1) the clean, fully inpainted far background (sky, distant buildings and trees) with all nearer elements removed, (2) the middle-distance elements isolated on a transparent background, (3) the near elements isolated on a transparent background, (4) the closest foreground elements isolated on a transparent background.';
+const b64 = (src, max = IMG_MAX) => fit(src, max).toDataURL('image/jpeg', 0.92).split(',')[1];
+function needG() {
+  if (cfg.kG) return true;
+  toast('Trag zuerst deinen Gemini-API-Schlüssel ein'); fillSet(); $('setd').showModal(); return false;
+}
+async function nb(input, rf = {}, thinking = 'minimal') {
+  const body = JSON.stringify({ model: cfg.mG, input, ...(thinking ? { generation_config: { thinking_level: thinking } } : {}), response_format: { type: 'image', mime_type: 'image/png', ...rf } });
+  const url = 'https://generativelanguage.googleapis.com/v1beta/interactions', h = { 'content-type': 'application/json', 'x-goog-api-key': cfg.kG };
+  let r;
+  try { r = await fetch(url, { method: 'POST', headers: { ...h, 'Api-Revision': '2026-05-20' }, body, signal: AbortSignal.timeout(300000) }); }
+  catch (e) { if (e.name === 'TimeoutError') throw new Error('Nano Banana hat zu lange gebraucht. Versuch es noch einmal.');
+    try { r = await fetch(url, { method: 'POST', headers: h, body, signal: AbortSignal.timeout(300000) }); } // ohne Zusatz-Kopfzeile nochmal
+    catch { throw new Error('Keine Verbindung zu Google. Prüfe deine Internetverbindung.'); } }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const m = j.error?.message || '';
+    if (/api key|API_KEY/i.test(m)) throw new Error('Der Gemini-API-Schlüssel ist ungültig. Prüfe ihn in den Einstellungen.');
+    if (r.status === 429 || /billing|free tier|FAILED_PRECONDITION|quota/i.test(m + (j.error?.status || ''))) throw new Error('Nano Banana 3 braucht ein Google-AI-Studio-Konto mit Abrechnung (es gibt keine Gratis-Stufe).');
+    throw new Error(`Nano Banana meldet ${r.status}${m ? ': ' + m.slice(0, 160) : ''}`);
+  }
+  const parts = (j.steps || []).filter((st) => st.type === 'model_output').flatMap((st) => st.content || []);
+  const imgs = parts.filter((c) => c.type === 'image' && c.data);
+  if (!imgs.length) { const t = parts.filter((c) => c.type === 'text').map((c) => c.text).join(' ').slice(0, 160); throw new Error('Nano Banana hat kein Bild geliefert' + (t ? ': ' + t : '.')); }
+  return Promise.all(imgs.map(async (c) => createImageBitmap(await (await fetch(`data:${c.mime_type || 'image/png'};base64,${c.data}`)).blob())));
+}
+let nbWarned = false;
+function nbNotice(e) { if (!nbWarned) { nbWarned = true; toast(e.message + ' Ich nutze die Tiefen-KI im Browser.'); } }
+async function setPhoto(c, src) {
+  c.el = fit(src, IMG_MAX); if (src.close) src.close(); c.layers = null; c.building = null; c.nbFail = false;
+  c.frames = [{ t: 0, data: grab(c.el, 512).toDataURL('image/jpeg', 0.75).split(',')[1] }];
+  c.thumb = grab(c.el, 180).toDataURL('image/jpeg', 0.75);
+  c.url = URL.createObjectURL(await new Promise((r) => c.el.toBlob(r, 'image/jpeg', 0.9)));
+}
+function afterPhotoChange() { renderClips(); if (S.plan) { renderPlan(); drawScenePoster(); prebuild3D(); } }
+async function removePeople(c) {
+  if (c.nbBusy) return false;
+  c.nbBusy = true; c.note = 'KI entfernt Personen…'; renderClips(); if (S.plan) renderEditor();
+  try {
+    const [im] = await nb([{ type: 'image', mime_type: 'image/jpeg', data: b64(c.el) }, { type: 'text', text: RM_PROMPT }], { image_size: '2K' });
+    if (!c.orig) c.orig = { el: c.el, url: c.url, thumb: c.thumb, frames: c.frames };
+    await setPhoto(c, im); c.noPeople = true; return true;
+  } catch (e) { S.nbErr = e.message; toast(e.message); return false; }
+  finally { c.nbBusy = false; c.note = ''; afterPhotoChange(); }
+}
+function restorePhoto(c) {
+  if (!c.orig) return;
+  Object.assign(c, c.orig, { layers: null, building: null, nbFail: false, noPeople: false }); c.orig = null;
+  afterPhotoChange(); toast('Original wiederhergestellt');
+}
+$('nbrm').addEventListener('click', async () => {
+  if (!needG()) return;
+  const list = S.clips.filter((c) => isImg(c) && c.dur && !c.bad && !c.noPeople && !c.nbBusy);
+  let i = 0, ok = 0, fail = 0;
+  const worker = async () => { while (i < list.length) { const c = list[i++]; (await removePeople(c)) ? ok++ : fail++; if (fail && !ok) break; } };
+  await Promise.all([worker(), worker()]);
+  if (ok) toast(fail ? `${ok} Fotos bearbeitet, ${fail} gingen nicht: ${S.nbErr}` : `Personen aus ${ok} ${ok === 1 ? 'Foto' : 'Fotos'} entfernt`);
+});
+async function prebuild3D() { // 3D-Ebenen gleich nach dem Drehbuch im Hintergrund vorbereiten
+  if (!cfg.d3 || !S.plan) return;
+  const ids = [...new Set(S.plan.scenes.map((s) => s.clip))].filter((i) => isImg(S.clips[i]) && !S.clips[i].layers);
+  if (!ids.length) return;
+  const nbOn = cfg.nb3d && cfg.kG; let i = 0, done = 0;
+  const upd = () => { $('d3stat').textContent = done < ids.length ? `3D-Ebenen${nbOn ? ' (Nano Banana 3)' : ''}: ${done} von ${ids.length} Fotos fertig …` : ''; };
+  upd();
+  const worker = async () => { while (i < ids.length) { const c = S.clips[ids[i++]]; if (c) await build3D(c).catch(() => {}); done++; upd(); } };
+  await Promise.all(Array.from({ length: nbOn ? 3 : 1 }, worker));
+  drawScenePoster();
+}
+$('cgen').addEventListener('click', async () => {
+  if (!S.plan || !needG()) return;
+  const text = $('ctext').value.trim() || S.plan.title, sc = S.plan.scenes, picks = [...new Set([sc[0], sc[sc.length - 1]])];
+  $('cgen').disabled = true; $('cgen').textContent = 'Titelbild wird erstellt …';
+  try {
+    const input = [];
+    for (const s of picks) {
+      const c = S.clips[s.clip];
+      if (isImg(c)) input.push({ type: 'image', mime_type: 'image/jpeg', data: b64(c.el, 1280) });
+      else { await seek(c.el, s.start + 0.05); input.push({ type: 'image', mime_type: 'image/jpeg', data: b64(c.el, 1280) }); }
+    }
+    input.push({ type: 'text', text: `Create a vertical 9:16 cover image for an Instagram Reel from the provided photos of a real construction project${picks.length > 1 ? ' (first photo = before, second = after)' : ''}. Keep the real place recognizable and do not invent people, logos or brands. Add only this headline, spelled exactly as given (German): "${text}". Big, bold, modern white letters with a dark outline in the upper third, high contrast, clean and professional. No other text.` });
+    const [im] = await nb(input, { aspect_ratio: '9:16', image_size: '2K' });
+    const c = document.createElement('canvas'); c.width = im.width; c.height = im.height; c.getContext('2d').drawImage(im, 0, 0); if (im.close) im.close();
+    const url = URL.createObjectURL(await new Promise((r) => c.toBlob(r, 'image/png')));
+    const d = new Date();
+    $('cimg').src = url; $('cimg').hidden = false; $('cdl').href = url; $('cdl').hidden = false;
+    $('cdl').download = `reelwerk-titelbild-${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.png`;
+    $('cdl').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  } catch (e) { toast(e.message); }
+  $('cgen').disabled = false; $('cgen').textContent = $('cimg').hidden ? 'Titelbild erstellen' : 'Neues Titelbild erstellen';
+});
+
+/* ---------- Whisper (optional) ---------- */
+let asr;
+async function transcribe(clip) {
+  if (S.subs[clip.id]) return S.subs[clip.id];
+  if (!asr) {
+    const { pipeline } = await import(TJS);
+    asr = await pipeline('automatic-speech-recognition', 'onnx-community/whisper-base');
+  }
+  const ac = new AudioContext(), buf = await ac.decodeAudioData(await clip.file.arrayBuffer()); ac.close();
+  const off = new OfflineAudioContext(1, Math.ceil(buf.duration * 16000), 16000), src = off.createBufferSource();
+  src.buffer = buf; src.connect(off.destination); src.start();
+  const pcm = (await off.startRendering()).getChannelData(0);
+  const out = await asr(pcm, { return_timestamps: true, chunk_length_s: 30, language: 'german', task: 'transcribe' });
+  return (S.subs[clip.id] = (out.chunks || []).map((c) => ({ a: c.timestamp[0] ?? 0, b: c.timestamp[1] ?? (c.timestamp[0] ?? 0) + 3, text: c.text.trim() })));
+}
+
+/* ---------- Zeichnen ---------- */
+const cv = $('cv'), g = cv.getContext('2d'), W = 1080, H = 1920;
+function cover(v, zoom) {
+  const [vw, vh] = dims(v); if (!vw) return;
+  const sc = Math.max(W / vw, H / vh) * zoom, dw = vw * sc, dh = vh * sc;
+  g.drawImage(v, (W - dw) / 2, (H - dh) / 2, dw, dh);
+}
+function wrap(text, maxW) {
+  const words = text.split(/\s+/), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (g.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur); return lines;
+}
+function drawTitle(text, k) {
+  if (!text) return;
+  g.save(); g.font = '700 104px "Space Grotesk", Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lines = wrap(text.toUpperCase(), 940), lh = 110, y0 = H * 0.62 - (lines.length - 1) * lh / 2;
+  g.globalAlpha *= Math.min(1, k * 6); g.lineJoin = 'round'; g.lineWidth = 14; g.strokeStyle = 'rgba(0,0,0,.85)'; g.fillStyle = '#fff';
+  lines.forEach((l, i) => { g.strokeText(l, W / 2, y0 + i * lh); g.fillText(l, W / 2, y0 + i * lh); });
+  g.restore();
+}
+function drawSub(text) {
+  if (!text) return;
+  g.save(); g.font = '600 54px Inter, sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+  const lines = wrap(text, 900), lh = 68, y0 = H * 0.84 - (lines.length - 1) * lh / 2;
+  lines.forEach((l, i) => { const w = g.measureText(l).width + 36; g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect((W - w) / 2, y0 + i * lh - 34, w, 68); g.fillStyle = '#fff'; g.fillText(l, W / 2, y0 + i * lh); });
+  g.restore();
+}
+/* ---------- 3D aus Fotos: Tiefe schätzen, Bild in Ebenen zerlegen ---------- */
+let depthPipe = null, depthFail = false;
+async function depthMap(clip) {
+  if (!depthFail) {
+    try {
+      if (!depthPipe) { const { pipeline } = await import(TJS); depthPipe = await pipeline('depth-estimation', 'onnx-community/depth-anything-v2-small'); }
+      const d = (await depthPipe(clip.url)).depth;
+      return { w: d.width, h: d.height, data: d.data, ch: d.channels || 1, ki: true };
+    } catch (e) { depthFail = true; console.warn('Tiefen-KI nicht verfügbar, nutze Ersatz-Tiefe', e); }
+  }
+  // Ersatz ohne KI: unten nah, oben fern (passt zu den meisten Fotos)
+  const w = 64, h = 64, data = new Uint8Array(w * h);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) data[y * w + x] = Math.round(255 * Math.pow(y / (h - 1), 1.4));
+  return { w, h, data, ch: 1, ki: false };
+}
+async function build3D(clip) {
+  if (clip.layers || clip.building) return clip.building;
+  clip.building = (async () => {
+    const el0 = clip.el; // falls das Foto inzwischen bearbeitet wurde, Ergebnis verwerfen
+    const [iw, ih] = dims(clip.el), sc = Math.min(1, 1440 / Math.max(iw, ih)), w = Math.round(iw * sc), h = Math.round(ih * sc);
+    const mk = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
+    if (cfg.nb3d && cfg.kG && !clip.nbFail) {
+      try {
+        const imgs = await nb([{ type: 'image', mime_type: 'image/jpeg', data: b64(clip.el) }, { type: 'text', text: LAYER_PROMPT }], { image_size: '2K' }, null);
+        if (imgs.length >= 2) {
+          const from = (im) => { const c = mk(); c.getContext('2d').drawImage(im, 0, 0, w, h); if (im.close) im.close(); return c; };
+          const base = from(imgs[0]), rest = imgs.slice(1);
+          if (clip.el === el0) clip.layers = { base, layers: rest.map((im, k) => ({ c: from(im), depth: (k + 1) / rest.length })), w, h, ki: 'nb' };
+          return;
+        }
+      } catch (e) { clip.nbFail = true; nbNotice(e); }
+    }
+    const base = mk(), bg = base.getContext('2d'); bg.drawImage(clip.el, 0, 0, w, h);
+    const dm = await depthMap(clip), tmp = document.createElement('canvas'); tmp.width = dm.w; tmp.height = dm.h;
+    const tid = tmp.getContext('2d').createImageData(dm.w, dm.h);
+    for (let i = 0; i < dm.w * dm.h; i++) { const v = dm.data[i * dm.ch]; tid.data[i * 4] = tid.data[i * 4 + 1] = tid.data[i * 4 + 2] = v; tid.data[i * 4 + 3] = 255; }
+    tmp.getContext('2d').putImageData(tid, 0, 0);
+    const dc = mk(), dg = dc.getContext('2d'); dg.imageSmoothingQuality = 'high'; dg.drawImage(tmp, 0, 0, w, h);
+    const D = dg.getImageData(0, 0, w, h).data, px = bg.getImageData(0, 0, w, h).data;
+    let mn = 255, mx = 0; for (let i = 0; i < D.length; i += 4) { if (D[i] < mn) mn = D[i]; if (D[i] > mx) mx = D[i]; }
+    const span = Math.max(1, mx - mn), layers = [], N = 4;
+    for (let k = 1; k <= N; k++) {
+      const t = k / (N + 1), L = new ImageData(new Uint8ClampedArray(px), w, h);
+      for (let i = 0; i < w * h; i++) L.data[i * 4 + 3] = 255 * Math.min(1, Math.max(0, ((D[i * 4] - mn) / span - t) / 0.06 + 0.5));
+      const c = mk(); c.getContext('2d').putImageData(L, 0, 0); layers.push({ c, depth: k / N });
+    }
+    if (clip.el === el0) clip.layers = { base, layers, w, h, ki: dm.ki };
+  })();
+  return clip.building;
+}
+const ease = (p) => p < 0.5 ? 2 * p * p : 1 - Math.pow(-2 * p + 2, 2) / 2;
+function drawPhoto(clip, move, p) {
+  const e = ease(Math.min(1, Math.max(0, p)));
+  let zoom = 1, dx = 0, dy = 0;
+  if (move === 'raus') zoom = 1.18 - 0.18 * e; else if (move === 'links') dx = 1 - 2 * e; else if (move === 'rechts') dx = -1 + 2 * e; else if (move === 'hoch') dy = 1 - 2 * e; else zoom = 1 + 0.18 * e;
+  const L = cfg.d3 && clip.layers;
+  if (!L) { // ohne Tiefe: einfache Kamerafahrt in 2D
+    const [vw, vh] = dims(clip.el), sc = Math.max(W / vw, H / vh) * 1.1 * zoom, dw = vw * sc, dh = vh * sc;
+    g.drawImage(clip.el, (W - dw) / 2 + dx * W * 0.04, (H - dh) / 2 + dy * H * 0.03, dw, dh); return;
+  }
+  const sc0 = Math.max(W / L.w, H / L.h) * 1.12;
+  const lay = (c, depth) => {
+    const z = 1 + (zoom - 1) * (0.5 + depth * 1.2), s2 = sc0 * z, dw = L.w * s2, dh = L.h * s2;
+    g.drawImage(c, (W - dw) / 2 + dx * W * 0.035 * (0.3 + depth * 1.4), (H - dh) / 2 + dy * H * 0.03 * (0.3 + depth * 1.4), dw, dh);
+  };
+  lay(L.base, 0); L.layers.forEach((l) => lay(l.c, l.depth));
+}
+
+/* ---------- Flug-Übergang: Wischen mit Bewegungsunschärfe ---------- */
+const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+const tmpC = document.createElement('canvas'); tmpC.width = W; tmpC.height = H; const tg = tmpC.getContext('2d');
+function whip(k, dir) {
+  if (k < 0.01) return;
+  tg.drawImage(cv, 0, 0);
+  const [ax, ay] = dir, bl = k * 0.35, sh = k * 0.12, n = 8;
+  const s1 = 1 + 0.6 * k, b1w = W * s1, b1h = H * s1;
+  g.drawImage(tmpC, (W - b1w) / 2 + ax * sh * W, (H - b1h) / 2 + ay * sh * H, b1w, b1h);
+  const s2 = 1 + 0.3 * k, dw = W * s2, dh = H * s2;
+  for (let j = 0; j < n; j++) {
+    const o = sh + bl * (j / (n - 1) - 0.5);
+    g.globalAlpha = 1 / (j + 1); g.drawImage(tmpC, (W - dw) / 2 + ax * o * W, (H - dh) / 2 + ay * o * H, dw, dh);
+  }
+  g.globalAlpha = 1;
+}
+
+/* el: Sekunden seit Szenenbeginn, rem: Sekunden bis Szenenende, nextFly: nächste Szene beginnt mit Flug, idx: Szenennummer */
+function frame(s, v, el, rem = 99, nextFly = false, idx = 0) {
+  g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
+  const clip = S.clips[s.clip], img = isImg(clip);
+  const punch = s.fx === 'zoom' ? 1 + 0.14 * Math.max(0, 1 - el / 0.35) : 1;
+  if (img) {
+    if (punch > 1) { g.save(); g.translate(W / 2, H / 2); g.scale(punch, punch); g.translate(-W / 2, -H / 2); }
+    drawPhoto(clip, s.move, el / Math.max(0.5, s.out || 3));
+    if (punch > 1) g.restore();
+  } else cover(v, punch);
+  if (s.fx === 'flash' && el < 0.25) { g.fillStyle = `rgba(255,255,255,${0.85 * (1 - el / 0.25)})`; g.fillRect(0, 0, W, H); }
+  const kIn = s.fx === 'flug' && el < 0.28 ? Math.pow(1 - el / 0.28, 2) : 0;
+  const kOut = nextFly && rem < 0.22 ? Math.pow(1 - rem / 0.22, 2) : 0;
+  if (kIn) whip(kIn, DIRS[idx % 4].map((x) => -x)); else if (kOut) whip(kOut, DIRS[(idx + 1) % 4]);
+  g.save(); g.globalAlpha = 1 - Math.max(kIn, kOut); drawTitle(s.text, el); g.restore();
+  const subs = S.subs[clip.id];
+  if (cfg.wh && subs && !img) { const t = v.currentTime, c = subs.find((x) => t >= x.a && t <= x.b); drawSub(c?.text); }
+}
+async function drawScenePoster() {
+  if (!S.plan || S.playing) return;
+  const s = timeline()[S.sel]; if (!s) return;
+  const v = S.clips[s.clip].el;
+  try { const c = S.clips[s.clip]; if (isImg(c)) { if (cfg.d3 && !c.layers) { frame(s, v, 0); build3D(c).then(() => { if (!S.playing && timeline()[S.sel]?.clip === s.clip) frame(timeline()[S.sel], v, 0); }); } } else await seek(v, s.start + 0.02); frame(s, v, isImg(c) ? 0 : 1, 99, false, S.sel); $('ov').hidden = true; } catch {}
+}
+
+/* ---------- Audio-Weg ---------- */
+let AC, DEST, mGain, oGain;
+const routed = new WeakSet();
+function audioInit() {
+  if (AC) return; AC = new AudioContext(); DEST = AC.createMediaStreamDestination();
+  mGain = AC.createGain(); oGain = AC.createGain(); applyVol();
+  for (const n of [mGain, oGain]) { n.connect(AC.destination); n.connect(DEST); }
+}
+function applyVol() { if (mGain) { mGain.gain.value = cfg.vM / 100; oGain.gain.value = cfg.vO / 100; } }
+function route(el, gain) { if (routed.has(el)) return; AC.createMediaElementSource(el).connect(gain); routed.add(el); }
+
+/* ---------- Abspielen und Rendern ---------- */
+function showResult(on) {
+  $('result').hidden = !on; $('stage').hidden = on; $('pmeta').hidden = on; $('playsc').parentElement.hidden = on;
+  $('render').className = on ? 'btn' : 'btn acc'; if (!on) $('rvid').pause();
+  refreshMeta(); if (on) $('render').textContent = 'Neu rendern';
+}
+function setBusy(b) { S.busy = b; $('planbtn').disabled = b; refreshMeta(); }
+async function play(list, rec) {
+  audioInit(); await AC.resume();
+  try { await document.fonts.load('700 104px "Space Grotesk"'); } catch {}
+  const run = { stop: false }; S.playing = run; refreshMeta(); $('stop').hidden = false; $('ov').hidden = true;
+  const total = list.reduce((a, s) => a + s.out, 0), base = list[0].t0;
+  const music = S.musicUrl && cfg.mus === 'ki' ? $('maudio') : null;
+  if (music) { route(music, mGain); music.pause(); music.currentTime = base; }
+  S.clips.forEach((c) => { if (!isImg(c)) route(c.el, oGain); });
+  let recorder, chunks = [], mime = '';
+  if (rec) {
+    const stream = cv.captureStream(30); DEST.stream.getAudioTracks().forEach((t) => stream.addTrack(t));
+    mime = ['video/mp4;codecs=avc1.640028,mp4a.40.2','video/mp4;codecs=avc1.4D401F,mp4a.40.2','video/mp4;codecs=avc1,mp4a','video/mp4','video/webm;codecs=vp9,opus','video/webm'].find((m) => MediaRecorder.isTypeSupported(m)) || '';
+    recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 8_000_000 });
+    recorder.ondataavailable = (e) => e.data.size && chunks.push(e.data);
+  }
+  // erste Szene vorbereiten, bevor Ton und Aufnahme starten
+  if (cfg.d3) { const photos = [...new Set(list.map((x) => x.clip))].filter((i) => isImg(S.clips[i]) && !S.clips[i].layers);
+    for (const [n, i] of photos.entries()) { $('progt').textContent = `3D-Tiefe: Foto ${n + 1} von ${photos.length}…`; await build3D(S.clips[i]).catch(() => {}); } }
+  if (!isImg(S.clips[list[0].clip])) await seek(S.clips[list[0].clip].el, list[0].start);
+  if (recorder) recorder.start(250);
+  if (music) { music.volume = 1; music.play().catch(() => {}); }
+  // Eine feste Uhr für das ganze Reel: Schnitte bleiben auf dem Beat, auch wenn das Spulen kurz dauert
+  const wall0 = performance.now();
+  let pre = null;
+  for (let i = 0; i < list.length && !run.stop; i++) {
+    const s = list[i], v = S.clips[s.clip].el, next = list[i + 1], vid = !isImg(S.clips[s.clip]);
+    if (i > 0 && vid) { if (pre && pre.clip === s.clip) await pre.p; else await seek(v, s.start).catch(() => {}); }
+    if (vid) { v.playbackRate = s.speed; await v.play().catch(() => {}); }
+    // nächste Szene aus einem anderen Clip schon vorspulen
+    pre = next && next.clip !== s.clip && !isImg(S.clips[next.clip]) ? { clip: next.clip, p: seek(S.clips[next.clip].el, next.start).catch(() => {}) } : null;
+    const begin = wall0 + (s.t0 - base) * 1000, endAt = begin + s.out * 1000; let ramped = false;
+    await new Promise((res) => {
+      const tick = () => {
+        const now = performance.now(), el = (now - begin) / 1000;
+        if (run.stop || now >= endAt) { if (vid) v.pause(); res(); return; }
+        const rem = (endAt - now) / 1000, nextFly = !!(next && next.fx === 'flug');
+        if (vid && nextFly && rem < 0.35 && !ramped) { v.playbackRate = Math.min(4, s.speed * 2.5); ramped = true; }
+        frame(s, v, Math.max(0, el), rem, nextFly, s.i ?? i);
+        const pos = (now - wall0) / 1000; $('prog').style.width = (Math.min(1, pos / total) * 100).toFixed(1) + '%';
+        $('progt').textContent = `${rec ? 'Rendern' : 'Vorschau'}: ${fmtT(pos)} von ${fmtT(total)}`;
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+  }
+  if (music) music.pause();
+  let blob = null;
+  if (recorder) { await new Promise((r) => { recorder.onstop = r; recorder.stop(); }); if (!run.stop) blob = new Blob(chunks, { type: mime.split(';')[0] || 'video/webm' }); }
+  S.playing = null; $('stop').hidden = true; refreshMeta();
+  return { blob, stopped: run.stop };
+}
+$('stop').addEventListener('click', () => { if (S.playing) S.playing.stop = true; });
+$('playsc').addEventListener('click', async () => { $('progw').hidden = false; await play([timeline()[S.sel]], false); $('progw').hidden = true; drawScenePoster(); });
+$('playall').addEventListener('click', async () => { $('progw').hidden = false; await play(timeline(), false); $('progw').hidden = true; drawScenePoster(); });
+$('render').addEventListener('click', async () => {
+  if (!S.plan) return;
+  showResult(false); setBusy(true); $('progw').hidden = false;
+  if (cfg.wh) {
+    const used = [...new Set(S.plan.scenes.map((s) => s.clip))].filter((i) => !isImg(S.clips[i]));
+    try { for (const [n, i] of used.entries()) { $('progt').textContent = `Untertitel: Clip ${n + 1} von ${used.length}…`; await transcribe(S.clips[i]); } }
+    catch (err) { toast('Untertitel gingen nicht, Reel wird ohne gerendert'); }
+  }
+  setBusy(false);
+  const { blob, stopped } = await play(timeline(), true);
+  $('progw').hidden = true;
+  if (stopped || !blob) { toast('Rendern abgebrochen'); drawScenePoster(); return; }
+  const url = URL.createObjectURL(blob), ext = blob.type.includes('mp4') ? 'mp4' : 'webm';
+  const d = new Date(), stamp = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  $('rvid').src = url; $('dl').href = url; $('dl').download = `reelwerk-${stamp}.${ext}`;
+  $('dl').textContent = `Video herunterladen (${ext.toUpperCase()}, 1080×1920)`;
+  $('rmeta').textContent = `${(blob.size / 1e6).toFixed(1).replace('.', ',')} MB · ${fmtT(totalLen())}`;
+  showResult(true); $('result').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+});
+
+/* ---------- Aus der Galerie geteilte Fotos und Videos übernehmen ---------- */
+async function receiveShared() {
+  try {
+    const cache = await caches.open('reelwerk-share'), files = [];
+    for (const req of await cache.keys()) {
+      const r = await cache.match(req), blob = await r.blob();
+      files.push(new File([blob], decodeURIComponent(r.headers.get('x-name') || 'geteilt'), { type: blob.type }));
+      await cache.delete(req);
+    }
+    history.replaceState(null, '', location.pathname);
+    if (files.length) { toast(`${files.length} geteilte ${files.length === 1 ? 'Datei' : 'Dateien'} übernommen`); await addFiles(files); }
+  } catch (e) { toast('Die geteilten Dateien ließen sich nicht übernehmen.'); }
+}
+
+fillSet(); view('idle'); renderClips(); musUI();
+if (new URLSearchParams(location.search).has('share')) receiveShared();
+window.__reelwerk = S;
+}
+</script>
+</body>
+</html>

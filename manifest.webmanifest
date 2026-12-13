@@ -1,0 +1,28 @@
+{
+  "name": "Reelwerk KI",
+  "short_name": "Reelwerk KI",
+  "description": "Reels mit KI schneiden: Clips hochladen, Befehl schreiben, Drehbuch prüfen, rendern.",
+  "id": "./",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "lang": "de",
+  "background_color": "#F4F2EC",
+  "theme_color": "#F4F2EC",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "share_target": {
+    "action": "./share",
+    "method": "POST",
+    "enctype": "multipart/form-data",
+    "params": {
+      "title": "title",
+      "text": "text",
+      "files": [{ "name": "media", "accept": ["image/*", "video/*", ".heic", ".heif", ".jpg", ".jpeg", ".png", ".webp", ".mp4", ".mov", ".m4v", ".webm"] }]
+    }
+  }
+}
