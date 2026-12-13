@@ -258,7 +258,7 @@ let toastT, toastUndo;
 function toast(msg, undo) {
   clearTimeout(toastT); $('toastt').textContent = msg; $('toast').hidden = false;
   toastUndo = undo; $('toastb').hidden = !undo;
-  toastT = setTimeout(() => { $('toast').hidden = true; toastUndo = null; }, undo ? 6000 : 4000);
+  toastT = setTimeout(() => { $('toast').hidden = true; toastUndo = null; }, undo ? 6000 : Math.max(4000, msg.length * 60));
 }
 $('toastb').addEventListener('click', () => { if (toastUndo) toastUndo(); $('toast').hidden = true; toastUndo = null; });
 
@@ -635,7 +635,7 @@ async function nb(input, rf = {}, thinking = 'minimal') {
   if (!r.ok) {
     const m = j.error?.message || '';
     if (/api key|API_KEY/i.test(m)) throw new Error('Der Gemini-API-Schlüssel ist ungültig. Prüfe ihn in den Einstellungen.');
-    if (r.status === 429 || /billing|free tier|FAILED_PRECONDITION|quota/i.test(m + (j.error?.status || ''))) throw new Error('Nano Banana 3 braucht ein Google-AI-Studio-Konto mit Abrechnung (es gibt keine Gratis-Stufe).');
+    if (r.status === 429 || /billing|free tier|FAILED_PRECONDITION|quota/i.test(m + (j.error?.status || ''))) throw new Error(`Nano Banana 3 braucht ein Google-AI-Studio-Konto mit Abrechnung (es gibt keine Gratis-Stufe). Google meldet ${r.status}${m ? ': ' + m.slice(0, 220) : ''}`);
     throw new Error(`Nano Banana meldet ${r.status}${m ? ': ' + m.slice(0, 160) : ''}`);
   }
   const parts = (j.steps || []).filter((st) => st.type === 'model_output').flatMap((st) => st.content || []);
